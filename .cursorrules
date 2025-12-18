@@ -1,0 +1,8 @@
+ - description: "Rules for editing guide.md"
+   globs: ["guide.md"]
+   priority: 1
+   rules: |
+     - Keep Vietnamese text and emojis intact; do not translate.
+     - Preserve existing Markdown layout, headings, and spacing.
+     - Keep code fences and Groovy/props snippets unchanged.
+     - When adding text, stay concise and consistent with current tone.

@@ -1,0 +1,23 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Checkout job-config') {
+            steps {
+                git branch: 'main',
+                    url: 'https://gitlab.com/org/job-config.git',
+                    credentialsId: 'gitlab-cred'
+            }
+        }
+
+        stage('Run Job DSL') {
+            steps {
+                jobDsl(
+                    targets: 'seed/seed.groovy',
+                    removedJobAction: 'DELETE',
+                    removedViewAction: 'DELETE'
+                )
+            }
+        }
+    }
+}

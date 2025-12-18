@@ -1,4 +1,4 @@
-def propsDir = 'apps'
+def propsDir = new File(getClass().protectionDomain.codeSource.location.path).parent + '/../apps'
 
 
 new File(propsDir).eachFileMatch(~/.*\.properties/) { file ->
@@ -8,15 +8,15 @@ new File(propsDir).eachFileMatch(~/.*\.properties/) { file ->
 
     switch (props['job.type']) {
         case 'folder':
-            apply from: 'seed/folder.groovy'
+            apply from: 'folder.groovy'
             createFolder(props)
             break
         case 'pipeline':
-            apply from: 'seed/pipeline.groovy'
+            apply from: 'pipeline.groovy'
             createPipeline(props)
             break
         case 'multibranch':
-            apply from: 'seed/multibranch.groovy'
+            apply from: 'multibranch.groovy'
             createMultibranch(props)
             break
     }

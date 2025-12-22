@@ -1,5 +1,6 @@
 def createMultibranch(Map props) {
     def projectpath = props['gitlab.projectPath']
+    def projectowner = props['gitlab.projectOwner']
     
     // Detect and split multiple paths
     def projectPaths = projectpath ? projectpath.split(',').collect { it.trim() }.findAll { it }.unique() : []
@@ -8,10 +9,12 @@ def createMultibranch(Map props) {
         // Multi-path mode: create one job per path
         println "[gitlab-multibranch] Creating ${projectPaths.size()} jobs from multiple paths..."
         projectPaths.each { singlePath ->
-            // Extract job name from last path segment (e.g., "serviceA" from "path/to/serviceA")
-            def jobName = singlePath.split('/')[-1]
+            // If path doesn't contain '/', prepend projectOwner
+            def fullPath = singlePath.contains('/') ? singlePath : "${projectowner}/${singlePath}"
+            // Extract job name from last path segment
+            def jobName = fullPath.split('/')[-1]
             def clonedProps = props.clone()
-            clonedProps['gitlab.projectPath'] = singlePath
+            clonedProps['gitlab.projectPath'] = fullPath
             clonedProps['job.name'] = jobName
             createSingleMultibranchJob(clonedProps)
         }

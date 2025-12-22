@@ -1,23 +1,106 @@
 pipeline {
+
     agent any
 
     stages {
-        stage('Checkout job-config') {
+
+        stage('Process Properties') {
             steps {
-                git branch: 'main',
-                    url: 'https://gitlab.com/org/job-config.git',
-                    credentialsId: 'gitlab-cred'
+                script {
+                    def ws = env.WORKSPACE
+                    def propsDir = "${ws}/jobs/apps"
+                    def seedDir  = "${ws}/jobs/seed"
+
+                    // Tạo thư mục và kiểm tra
+                    sh """
+                        set -e
+                        mkdir -p "${propsDir}" "${seedDir}"
+                        echo "== Workspace: ${ws} =="
+                        ls -la "${ws}"
+                        echo "== PropsDir: ${propsDir} =="
+                        ls -la "${propsDir}" || true
+                    """
+
+                    def propFiles = sh(
+                        script: "ls -1 \"${propsDir}\"/*.properties 2>/dev/null || echo none",
+                        returnStdout: true
+                    ).trim().readLines()
+
+                    println "Found files: ${propFiles}"
+
+                    if (propFiles == ['none'] || propFiles.isEmpty()) {
+                        error "No .properties files found in ${propsDir}"
+                    }
+
+                    propFiles.each { filePath ->
+                        def fileName = filePath.tokenize('/').last()
+                        println "Processing: ${fileName}"
+
+                        // Đọc file properties
+                        def propsContent = readFile file: filePath
+                        def props = [:]
+
+                        propsContent.readLines().each { line ->
+                            if (line.contains('=')) {
+                                def parts = line.split('=', 2)
+                                props[parts[0].trim()] = parts[1].trim()
+                            }
+                        }
+
+                        def jobType = props['job.type']
+                        if (!jobType) {
+                            error "Missing job.type in ${fileName}"
+                        }
+
+                        // Convert map sang literal Groovy (quoted key/value)
+                        def propsMap = props.collect { k, v -> "'${k}':'${v}'" }.join(',')
+
+                        def dslContent = """
+                        // Generated from ${fileName}
+                        def props = [${propsMap}]
+
+                        ${readFile("${seedDir}/${jobType}.groovy")}
+
+                        ${getDslCall(jobType, props)}
+                        """
+
+                        def tempFile = "temp_${fileName.replace('.properties', '.groovy')}"
+                        writeFile file: tempFile, text: dslContent
+                        println "Created: ${tempFile}"
+                    }
+                }
             }
         }
 
-        stage('Run Job DSL') {
+        stage('Generate Jobs') {
             steps {
                 jobDsl(
-                    targets: 'seed/seed.groovy',
-                    removedJobAction: 'DELETE',
-                    removedViewAction: 'DELETE'
+                    targets: 'temp_*.groovy',
+                    removedJobAction: 'DELETE'
                 )
             }
         }
+    }
+
+    post {
+        always {
+            sh 'rm -f temp_*.groovy'
+            cleanWs()
+        }
+    }
+}
+
+// ================= Helper function =================
+
+def getDslCall(jobType, props) {
+    switch (jobType) {
+        case 'folder':
+            return "createFolder(props)"
+        case 'pipeline':
+            return "createPipeline(props)"
+        case 'multibranch':
+            return "createMultibranch(props)"
+        default:
+            return "// Unknown job.type"
     }
 }
